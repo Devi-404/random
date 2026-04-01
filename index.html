@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RF Engineering Lab | Interactive</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&family=JetBrains+Mono&display=swap');
+        
+        body { 
+            margin: 0; background: #010409; color: #e6edf3; 
+            font-family: 'Space Grotesk', sans-serif; overflow-x: hidden; cursor: crosshair;
+        }
+
+        canvas#bg-3d { position: fixed; top: 0; left: 0; z-index: -1; }
+
+        .glass {
+            background: rgba(13, 17, 23, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(48, 54, 61, 0.5);
+            border-radius: 1.5rem;
+        }
+
+        .gradient-text {
+            background: linear-gradient(90deg, #3fb950, #2f81f7, #bc8cff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .mono { font-family: 'JetBrains Mono', monospace; }
+
+        .control-panel {
+            position: fixed; right: 2rem; top: 50%; transform: translateY(-50%);
+            width: 300px; z-index: 100;
+        }
+
+        #lab-canvas {
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(0,0,0,0.4);
+            border-radius: 1rem;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="bg-3d"></canvas>
+
+    <nav class="fixed top-0 w-full p-6 z-50 flex justify-between items-center px-10">
+        <div class="text-xl font-bold tracking-widest text-blue-500 mono">RF_ENGINEERING_v2</div>
+        <div class="flex gap-8 text-xs font-bold uppercase tracking-widest opacity-50">
+            <a href="#theory">Theory</a>
+            <a href="#lab">Live Lab</a>
+        </div>
+    </nav>
+
+    <section class="h-screen flex flex-col justify-center items-center text-center px-6">
+        <h1 class="text-7xl md:text-9xl font-bold mb-4 tracking-tighter">
+            RANDOM <span class="gradient-text">FOREST</span>
+        </h1>
+        <p class="text-lg md:text-xl opacity-60 max-w-2xl leading-relaxed">
+            A robust ensemble learner that aggregates decision boundaries to eliminate overfitting.
+        </p>
+        <div class="mt-10 animate-pulse text-blue-400 mono text-sm tracking-widest">
+            SCROLL TO ENTER THE LAB
+        </div>
+    </section>
+
+    <section id="theory" class="py-20 px-6 md:px-20 max-w-6xl mx-auto space-y-12">
+        <div class="grid md:grid-cols-2 gap-12">
+            <div class="glass p-8">
+                <h2 class="text-3xl font-bold mb-4 text-green-400">01. Gini Impurity</h2>
+                <p class="opacity-70 text-sm leading-relaxed mb-4">
+                    The forest splits data based on "purity." A split is chosen if it minimizes the probability of a randomly chosen element being incorrectly labeled.
+                </p>
+                <div class="bg-black/30 p-4 rounded-lg mono text-blue-400 text-xs">
+                    $Gini = 1 - \sum_{i=1}^{c} p_i^2$
+                </div>
+            </div>
+            <div class="glass p-8">
+                <h2 class="text-3xl font-bold mb-4 text-purple-400">02. The Ensemble</h2>
+                <p class="opacity-70 text-sm leading-relaxed">
+                    By training $N$ trees on $N$ bootstrap samples and a subset of features, the variance is reduced. The final prediction is a <strong>Majority Vote</strong>.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section id="lab" class="py-20 px-6 md:px-20">
+        <div class="max-w-5xl mx-auto">
+            <div class="text-center mb-10">
+                <h2 class="text-4xl font-bold mb-2">Decision Boundary <span class="text-blue-500">Lab</span></h2>
+                <p class="opacity-50 text-sm">Click the grid to add data: <span class="text-green-400">Left Click (Class A)</span> | <span class="text-blue-400">Right Click (Class B)</span></p>
+            </div>
+            
+            <div class="relative">
+                <canvas id="lab-canvas" width="800" height="500" class="w-full h-auto"></canvas>
+                
+                <div class="mt-6 flex flex-wrap gap-4 justify-center">
+                    <div class="glass px-4 py-2 flex items-center gap-2">
+                        <span class="text-xs uppercase opacity-50">Trees:</span>
+                        <input type="range" id="tree-count" min="1" max="20" value="5" class="accent-blue-500">
+                        <span id="tree-val" class="mono text-blue-400">5</span>
+                    </div>
+                    <button id="clear-btn" class="glass px-6 py-2 hover:bg-red-500/20 transition text-red-400 font-bold uppercase text-xs">Reset Lab</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        // --- 1. THREE.JS: FLOATING 3D NEURAL FOREST ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bg-3d'), alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        const particlesGeometry = new THREE.BufferGeometry();
+        const count = 2000;
+        const positions = new Float32Array(count * 3);
+        const colors = new Float32Array(count * 3);
+
+        for (let i = 0; i < count * 3; i++) {
+            positions[i] = (Math.random() - 0.5) * 15;
+            colors[i] = Math.random();
+        }
+
+        particlesGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        particlesGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const particlesMaterial = new THREE.PointsMaterial({
+            size: 0.05,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.4,
+            blending: THREE.AdditiveBlending
+        });
+
+        const particlesMesh = new THREE.Points(particlesGeometry, particlesMaterial);
+        scene.add(particlesMesh);
+
+        camera.position.z = 5;
+
+        let mouseX = 0, mouseY = 0;
+        document.addEventListener('mousemove', (e) => {
+            mouseX = (e.clientX / window.innerWidth - 0.5);
+            mouseY = (e.clientY / window.innerHeight - 0.5);
+        });
+
+        function animate3D() {
+            requestAnimationFrame(animate3D);
+            particlesMesh.rotation.y += 0.001;
+            particlesMesh.position.x += (mouseX - particlesMesh.position.x) * 0.05;
+            particlesMesh.position.y += (-mouseY - particlesMesh.position.y) * 0.05;
+            renderer.render(scene, camera);
+        }
+        animate3D();
+
+        // --- 2. THE SIMULATION: LIVE RANDOM FOREST CLASSIFIER ---
+        const labCanvas = document.getElementById('lab-canvas');
+        const ctx = labCanvas.getContext('2d');
+        let points = []; // {x, y, label}
+        
+        // Handle Clicks
+        labCanvas.addEventListener('mousedown', (e) => {
+            const rect = labCanvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) / rect.width;
+            const y = (e.clientY - rect.top) / rect.height;
+            const label = e.button === 0 ? 0 : 1; // Left: 0 (Green), Right: 1 (Blue)
+            points.push({x, y, label});
+            updateSimulation();
+        });
+        labCanvas.addEventListener('contextmenu', e => e.preventDefault());
+
+        function updateSimulation() {
+            const numTrees = parseInt(document.getElementById('tree-count').value);
+            document.getElementById('tree-val').innerText = numTrees;
+            
+            // Clear and Draw Background Decision Surface
+            if (points.length < 2) {
+                renderEmpty();
+                return;
+            }
+
+            const res = 40; // Resolution
+            for(let i=0; i<res; i++) {
+                for(let j=0; j<res; j++) {
+                    const sx = i/res;
+                    const sy = j/res;
+                    
+                    // Simple Forest Logic: Random Subsampling of Points
+                    let votes = 0;
+                    for(let t=0; t<numTrees; t++) {
+                        // Conceptual bootstrap: take 70% of points
+                        const sub = points.filter(() => Math.random() > 0.3);
+                        if(sub.length === 0) continue;
+                        
+                        // Nearest Neighbor proxy for a "Tree Node"
+                        let nearest = sub[0];
+                        let minDist = 100;
+                        sub.forEach(p => {
+                            let d = Math.sqrt((p.x-sx)**2 + (p.y-sy)**2);
+                            if(d < minDist) { minDist = d; nearest = p; }
+                        });
+                        votes += nearest.label;
+                    }
+                    
+                    const score = votes / numTrees;
+                    ctx.fillStyle = score > 0.5 ? `rgba(47, 129, 247, ${score * 0.3})` : `rgba(63, 185, 80, ${(1-score) * 0.3})`;
+                    ctx.fillRect(i * (labCanvas.width/res), j * (labCanvas.height/res), labCanvas.width/res, labCanvas.height/res);
+                }
+            }
+
+            // Draw Points
+            points.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x * labCanvas.width, p.y * labCanvas.height, 6, 0, Math.PI*2);
+                ctx.fillStyle = p.label === 0 ? '#3fb950' : '#2f81f7';
+                ctx.fill();
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            });
+        }
+
+        function renderEmpty() {
+            ctx.clearRect(0,0,labCanvas.width, labCanvas.height);
+            ctx.fillStyle = "rgba(255,255,255,0.05)";
+            ctx.font = "12px JetBrains Mono";
+            ctx.textAlign = "center";
+            ctx.fillText("ADD DATA POINTS TO START SIMULATION", labCanvas.width/2, labCanvas.height/2);
+        }
+
+        document.getElementById('clear-btn').onclick = () => { points = []; renderEmpty(); };
+        document.getElementById('tree-count').oninput = updateSimulation;
+
+        renderEmpty();
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
